@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # База данных PostgreSQL
+  db:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: shop_user
+      POSTGRES_PASSWORD: shop_password
+      POSTGRES_DB: shop_database
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # Проверка готовности СУБД принимать подключения
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop_user -d shop_database"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+  # Наш бэкенд на FastAPI
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      # ИСПРАВЛЕНО: Добавлен +asyncpg для работы асинхронного движка
+      - DATABASE_URL=postgresql+asyncpg://shop_user:shop_password@db:5432/shop_database
+    depends_on:
+      db:
+        condition: service_healthy # Бэкенд запустится ТЕЛЬКО после полной готовности БД
+
+  # Наш фронтенд на Vue
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
